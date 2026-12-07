@@ -2,7 +2,7 @@
  "surum": 2,
  "sembol": "PAXGUSDT",
  "baslangic": 1791158400000,
- "guncelleme": 1796543341635,
+ "guncelleme": 1796632485842,
  "olaylar": [
   {
    "tf": "1w",
@@ -296,7 +296,7 @@
    "iz": 3811.386611600545,
    "ai": null,
    "aiHata": "ANTHROPIC_API_KEY tanımlı değil (GitHub → Settings → Secrets and variables → Actions)",
-   "kapanis": null
+   "kapanis": 3782.33
   },
   {
    "tf": "1d",
@@ -325,6 +325,20 @@
    "ai": null,
    "aiHata": "ANTHROPIC_API_KEY tanımlı değil (GitHub → Settings → Secrets and variables → Actions)",
    "kapanis": 3754.38
+  },
+  {
+   "tf": "1w",
+   "zaman": 1796601600000,
+   "sinyal": "yok",
+   "karar": 1796632485842,
+   "zamaninda": false,
+   "pozisyon": false,
+   "acilis": 3781.95,
+   "oncekiKapanis": 3782.33,
+   "iz": 3811.386611600545,
+   "ai": null,
+   "aiHata": "ANTHROPIC_API_KEY tanımlı değil (GitHub → Settings → Secrets and variables → Actions)",
+   "kapanis": null
   }
  ],
  "islemler": {
@@ -381,8 +395,8 @@
     "giris": 1796342400000,
     "girisFiyat": 3715.52,
     "cikis": null,
-    "cikisFiyat": 3757.52,
-    "getiri": 1.0803935922831798,
+    "cikisFiyat": 3760.35,
+    "getiri": 1.1565605890965445,
     "acik": true
    }
   ],
