@@ -2,7 +2,7 @@
  "surum": 2,
  "sembol": "PAXGUSDT",
  "baslangic": 1791158400000,
- "guncelleme": 1796816506342,
+ "guncelleme": 1796913346824,
  "olaylar": [
   {
    "tf": "1w",
@@ -395,8 +395,8 @@
     "giris": 1796342400000,
     "girisFiyat": 3715.52,
     "cikis": null,
-    "cikisFiyat": 3755.22,
-    "getiri": 1.018491086039096,
+    "cikisFiyat": 3756.75,
+    "getiri": 1.0596697097579886,
     "acik": true
    }
   ],
