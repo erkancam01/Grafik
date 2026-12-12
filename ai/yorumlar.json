@@ -2,7 +2,7 @@
  "surum": 2,
  "sembol": "PAXGUSDT",
  "baslangic": 1791158400000,
- "guncelleme": 1797002626924,
+ "guncelleme": 1797087310359,
  "olaylar": [
   {
    "tf": "1w",
@@ -352,7 +352,7 @@
    "iz": 3748.141606450572,
    "ai": null,
    "aiHata": "ANTHROPIC_API_KEY tanımlı değil (GitHub → Settings → Secrets and variables → Actions)",
-   "kapanis": null
+   "kapanis": 3703.78
   }
  ],
  "islemler": {
