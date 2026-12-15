@@ -74,7 +74,7 @@ Kaldırmak için: `EKLENTI-KALDIR.bat` (yönetici) ve `%LOCALAPPDATA%\SwAnaliz` 
 * **Hafif parçalar ağırlaştırılır:** Chrono'nun bu sürümünde temas kuvveti açık (explicit) çözülüyor.
   Birkaç gramlık parçalar (yay teli, küçük kol, biyel) sert temas arasında savrulup modeli
   patlatabildiği için en az bir kütleyle hesaplanır (hassasiyete ve model boyuna göre; 10 cm'lik
-  modelde ~18–37 g). Yay teli de ağırlaştırılır (örnekte 0,3–0,9 g'lık yaylar ~30–65 g).
+  modelde ~55–110 g). Yay teli de ağırlaştırılır (örnekte 0,3–0,9 g'lık yaylar ~30–65 g).
   Fazla ağırlık yerçekimiyle dengelenir: duruş ve kuvvetler doğru, ama hızlı hareketlerde
   eylemsizlik gerçektekinden büyüktür (yay geri sıçraması ve titreşimi daha yavaştır).
 * **Elle çekme** bir "el" gibidir: fareyi sınırlı hızla izler, kuvveti temasın taşıyabileceğiyle

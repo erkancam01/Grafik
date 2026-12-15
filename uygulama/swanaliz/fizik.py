@@ -89,7 +89,10 @@ YAY_KUTLE_KATSAYI = 6.0   # m_parça >= bu · küre sayısı · k_temas · dt²
 YAY_TEMAS_DERINLIK = 1e-5  # k_temas'ın hesaplandığı iz derinliği (m, model ölçeğiyle çarpılır)
 YAY_KURE_ARALIK = 0.9     # tel küre zincirinde küre aralığı / yarıçap
 YAY_ATALET_KATSAYI = 1.0   # tel parçası dönme ataleti en az m·(l/2+r)² · bu
-GOVDE_TEMAS_SAYISI = 100   # rijit gövde en küçük kütlesi: bu kadar eşzamanlı temas · k_temas · dt²
+# Rijit gövde en küçük kütlesi: bu kadar eşzamanlı temas · k_temas · dt². 100 iken
+# serbest çekişler sağlamdı ama Kol'u sabit Dayama'ya vurunca (düz yüz-yüz teması,
+# çok sayıda temas noktası) geri dönüş oluyordu; 300 ile zorlama testinde hiç olmadı.
+GOVDE_TEMAS_SAYISI = 300
 
 _AILE_SAYISI = 14
 BAG_TURU = "burc"     # "burc": 6 eksenli elastik bağ (ölçülü, kararlı). "rsda" denendi: RSDA sertliği örtük değil, patlıyor.
@@ -370,6 +373,7 @@ class _Govde:
     sabit: bool = False
     gercek_kutle: float = 0.0
     denge: list = field(default_factory=list)
+    parca_etiket: dict = field(default_factory=dict)   # parça id -> çarpışma etiketi
 
 
 @dataclass
@@ -653,7 +657,11 @@ class Dunya:
             L.Initialize(ga.body, gb.body, ch.ChFramed(_vek(J.origin), _chq(q)))
             sys_.Add(L)
             self.mafsallar[J.id] = (J, L)
-            self._dislama_ekle(ga.etiket, gb.etiket)
+            jp = {e.part for mid in J.mates for mt in self.model.mates if mt.id == mid
+                  for e in mt.entities if e.part}
+            for ea in self._etiketler(ga, jp):
+                for eb in self._etiketler(gb, jp):
+                    self._dislama_ekle(ea, eb)
 
         for c in self.birlesim.couplings:
             ad = c.get("mate")
@@ -701,6 +709,19 @@ class Dunya:
         body.SetTag(self._etiket_say)
         self.etiket_govde[self._etiket_say] = body
         return self._etiket_say
+
+    @staticmethod
+    def _etiketler(g: _Govde, parcalar=None) -> list[int]:
+        """Gövdenin çarpışma etiketleri; ``parcalar`` verilirse yalnız onlarınki.
+
+        Verilen parçalardan hiçbiri bu gövdede değilse (ör. ilişki montaj düzlemine)
+        gövdenin tüm etiketleri döner (eski, temkinli davranış).
+        """
+        tum = sorted(set(g.parca_etiket.values())) or [g.etiket]
+        if not parcalar:
+            return tum
+        sec = sorted({e for p, e in g.parca_etiket.items() if p in parcalar})
+        return sec or tum
 
     def _dislama_ekle(self, a: int, b: int):
         if a != b:
@@ -786,18 +807,32 @@ class Dunya:
         b.SetInertiaXX(_vek(np.diag(I)))
         b.SetInertiaXY(_vek([I[0, 1], I[0, 2], I[1, 2]]))
         b.SetFrameCOMToRef(ch.ChFramed(_vek(C), ch.QUNIT))
+        # Sabit parçaların her biri ayrı (sabit) çarpışma gövdesi alır: mafsal teması
+        # yalnız mafsalın gerçekten bağladığı sabit parçayla kapatılsın. Hepsi tek
+        # gövdeyken Taban'a mafsallı Kol, Dayama'nın da içinden geçiyordu.
+        ayri = anahtar is None and len(pids) > 1
+        ek = []
         for pid in pids:
             Vw, F = self._ag(pid)
             if len(F) == 0:
                 continue
             shp = ch.ChCollisionShapeTriangleMesh(self.cmat, self._ch_ag(pid), False, False, self.r_supur)
-            b.AddCollisionShape(shp)
-        b.EnableCollision(bool(pids))
+            if ayri:
+                fb = ch.ChBody()
+                fb.SetFixed(True)
+                fb.AddCollisionShape(shp)
+                fb.EnableCollision(True)
+                self.sys.Add(fb)
+                ek.append((pid, fb))
+            else:
+                b.AddCollisionShape(shp)
+        b.EnableCollision(bool(pids) and not ayri)
         b.SetFixed(anahtar is None)
         self.sys.Add(b)
         g = _Govde(anahtar, b, list(pids), float(M), 0, anahtar is None)
         g.gercek_kutle = float(M_gercek)
         g.etiket = self._yeni_etiket(b)
+        g.parca_etiket = {pid: self._yeni_etiket(fb) for pid, fb in ek} if ayri else {pid: g.etiket for pid in pids}
         if M > M_gercek * (1 + 1e-9):
             # ölçekleme fazlasının ağırlığı dengelenir: parça sarkmaz, yükler doğru kalır
             g.denge = [(b, b.AddAccumulator(), M - M_gercek)]
@@ -811,7 +846,8 @@ class Dunya:
         Yaydaki kütle ölçeklemenin rijit karşılığı (bkz. _yay_kur): m >= N·k_temas·dt².
         Ağ-ağ temasında aynı bölge için çok sayıda temas noktası çıkıyor (dişlide
         60-150); N = GOVDE_TEMAS_SAYISI. Örnekte 1,7-3 g'lık krank/biyel/sürgü elle
-        çekilince patlıyordu; en az ~20 g ile (hassasiyet 0) hiç kurtarma gerekmedi.
+        çekilince patlıyordu; en az ~20 g ile (hassasiyet 0) serbest çekişte kurtarma
+        gerekmedi, sabit dayanağa vuruşta ~55 g gerekti (bkz. GOVDE_TEMAS_SAYISI).
         """
         nu2 = 1 - 0.3 ** 2
         E_eff = float(self.A.temas_E) / (2 * nu2)
@@ -1262,7 +1298,8 @@ class Dunya:
             for k_ in range(m_):
                 j = k_ if idx == 0 else n - 1 - k_
                 if 0 <= j < n:
-                    self._dislama_ekle(Y.etiketler[j], gv.etiket)
+                    for e in self._etiketler(gv, {secilen_parca} if secilen_parca else None):
+                        self._dislama_ekle(Y.etiketler[j], e)
 
     def _govde_uzaklik(self, gv: _Govde, p, tol):
         """(en kısa uzaklık, en yakın parça id)"""
@@ -1330,6 +1367,9 @@ class Dunya:
 
     def _etiket_adi(self, etiket: int) -> str:
         for g in self.govdeler.values():
+            for p, e in g.parca_etiket.items():
+                if e == etiket and g.anahtar is None:
+                    return self.parca[p].name
             if g.etiket == etiket:
                 if g.anahtar is None:
                     return "Sabit parçalar"

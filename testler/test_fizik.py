@@ -178,3 +178,43 @@ def test_elle_cekme_kaba_hassasiyette_patlamaz(demo, ad, yon):
     assert not w.durdu
     assert kurtarma == [], kurtarma
     assert w.cozucu == "lu"
+
+
+def test_mafsalli_parca_diger_sabit_parcalara_carpar(demo):
+    """Kullanıcı hatası: Taban'a mafsallı Kol, Dayama'nın içinden geçiyordu.
+
+    Sabit parçaların hepsi tek gövdeydi; mafsal teması Kol ile bütün sabit
+    parçalar arasında kapatılıyordu. Artık yalnız mafsalın bağladığı Taban ile.
+    """
+    m, roller, prm = demo
+    w = fizik.Dunya(m, roller, prm, hassasiyet=0)
+    kol, dayama, taban = _pid(m, "Kol"), _pid(m, "Dayama"), _pid(m, "Taban")
+    zemin = w.govdeler[None]
+    e_kol = w.govdeler[w.body_of[kol]].etiket
+    e_day, e_tab = zemin.parca_etiket[dayama], zemin.parca_etiket[taban]
+    assert (min(e_kol, e_tab), max(e_kol, e_tab)) in w.dislama
+    assert (min(e_kol, e_day), max(e_kol, e_day)) not in w.dislama
+
+    # Kol'u Dayama'ya doğru bastır: alt kenarı Dayama'ya girmemeli
+    Vd, _ = paket.part_mesh_world(m, next(p for p in m.parts if p.id == dayama))
+    lo, hi = Vd.min(0), Vd.max(0)
+    Vk, _ = paket.part_mesh_world(m, next(p for p in m.parts if p.id == kol))
+    kb = w.govdeler[w.body_of[kol]].body
+    # alt kenar boyunca noktalar (ornek.py: kol y 1..3,5 mm, alt kenar z = 11,5 mm)
+    kenar = [w._yerel_nokta(kb, np.array([x, 2.25, 11.5]) * 1e-3) for x in np.arange(6.0, 26.0, 0.25)]
+    uc = Vk[np.argmin(Vk[:, 0])]
+    hedef = (lo + hi) / 2
+    hedef[1] = uc[1]
+    w.ilerle(0.02, 60)
+    assert w.surukle_basla(kol, uc.tolist())
+    en = 0.0
+    t0 = w.zaman
+    while w.zaman - t0 < 0.15:
+        w.surukle_tasi(hedef.tolist())
+        w.ilerle(0.005, 5.0)
+        V = np.array([w._dunya_nokta(kb, y) for y in kenar])
+        ic = np.all((V > lo) & (V < hi), axis=1)
+        if ic.any():
+            en = max(en, float(np.minimum(V[ic] - lo, hi - V[ic]).min(1).max()))
+    assert not w.durdu
+    assert en < 0.3e-3, f"Kol Dayama'ya {en * 1000:.2f} mm girdi"
