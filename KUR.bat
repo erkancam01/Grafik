@@ -92,7 +92,10 @@ call :yaz " [4/5] kayit defteri   : HKCU\Software\SwAnaliz yazildi"
 
 rem ---------- 5 ----------
 set "PYTHONPATH=%KOK%uygulama"
-"%ENV%\python.exe" -c "import pychrono, aiohttp, trimesh, numpy, swanaliz.fizik; print('sinama tamam')" >> "%LOG%" 2>&1
+rem conda "activate" yerine: ortamin DLL klasorleri PATH'e (SDL2/MKL bulunsun)
+set "PATH=%ENV%;%ENV%\Library\mingw-w64\bin;%ENV%\Library\usr\bin;%ENV%\Library\bin;%ENV%\Scripts;%PATH%"
+rem swanaliz once: kullanilmayan pychrono modullerini (Irrlicht/SDL penceresi) kapatir
+"%ENV%\python.exe" -c "import swanaliz.fizik, aiohttp, trimesh, numpy; print('sinama tamam')" >> "%LOG%" 2>&1
 if errorlevel 1 (
   call :yaz " ! Sinama basarisiz. Ayrinti: KURULUM-LOG.txt"
   goto :son

@@ -20,5 +20,8 @@ if not exist "%PY%" (
 for %%i in ("%PY%") do set "PYW=%%~dpipythonw.exe"
 if not exist "%PYW%" set "PYW=%PY%"
 set "PYTHONPATH=%KOK%uygulama"
+rem conda "activate" yerine: ortamin DLL klasorleri PATH'e
+for %%i in ("%PY%") do set "ENVD=%%~dpi"
+set "PATH=%ENVD%;%ENVD%Library\mingw-w64\bin;%ENVD%Library\usr\bin;%ENVD%Library\bin;%ENVD%Scripts;%PATH%"
 start "SW Analiz" "%PYW%" -m swanaliz %*
 exit /b 0

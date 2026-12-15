@@ -30,6 +30,7 @@ yapılmalı.
 
 from __future__ import annotations
 
+import atexit
 import logging
 import math
 import os
@@ -60,6 +61,14 @@ YAY_ROLLERI = ("coil_spring", "wire_spring", "leaf_spring")
 ROLLER = ("rigid", "fixed") + YAY_ROLLERI + ("ignore",)
 
 _RAMPA = 0.15        # s, sürücü açılınca değer bu sürede tam değere çıkar
+
+# Elle çekme ("el"): fareyi izleyen yay-sönümleyici.
+SURUKLE_HIZ = 5.0        # el en çok (model boyu × bu) / s hızla ilerler (benzetim zamanı)
+SURUKLE_GERILME = 0.02   # el tam kuvvete model boyunun bu oranında gerilince ulaşır
+SURUKLE_F_TEMAS = 30.0   # N; temas_E = 1e7 Pa, model boyu 0,1 m iken (ölçüldü: 44 N sorunsuz, 165 N bozuldu)
+SURUKLE_F_EL = 60.0      # N; model boyu 0,1 m iken insan elinin üst sınırı
+SURUKLE_TEL_KURE = 10     # yay teli tutulunca kuvveti taşıdığı varsayılan küre (temas) sayısı
+DT_TOPARLANMA = 0.25       # s; adım küçültüldükten sonra bu kadar sağlıklı gidince iki katına döner
 _KAYNAK_MATE = {"coincident", "lock", "distance", "concentric", "parallel", "hinge",
                 "profile_center", "symmetric", "width"}
 
@@ -73,16 +82,32 @@ _HELIS_DUZELTME = ((6, 0.9358), (8, 0.9605), (10, 0.9732), (12, 0.9806),
 YAY_TEMAS_E_ORAN = 0.1
 # Tel parçası kütlesi en az: küre sayısı * temas sertliği * dt^2 * katsayı (kütle
 # ölçekleme). Fazla kütlenin ağırlığı ayrıca dengelenir; durağan yay davranışı değişmez.
-YAY_KUTLE_KATSAYI = 1.0   # m_parça >= bu · küre sayısı · k_temas · dt²
+# 1 iken durağan yay sağlamdı ama tel elle çekilince ya da üstüne parça bastırılınca
+# (aynı küreye iki temas, derin iz) ara sıra geri dönüş oluyordu. Elle çekme zorlama
+# testinde (3 model ölçeği, kaba hassasiyet): 1 → sık, 4 → 24 çekişte 2, 6 ve 12 → 0.
+YAY_KUTLE_KATSAYI = 6.0   # m_parça >= bu · küre sayısı · k_temas · dt²
 YAY_TEMAS_DERINLIK = 1e-5  # k_temas'ın hesaplandığı iz derinliği (m, model ölçeğiyle çarpılır)
 YAY_KURE_ARALIK = 0.9     # tel küre zincirinde küre aralığı / yarıçap
 YAY_ATALET_KATSAYI = 1.0   # tel parçası dönme ataleti en az m·(l/2+r)² · bu
+GOVDE_TEMAS_SAYISI = 100   # rijit gövde en küçük kütlesi: bu kadar eşzamanlı temas · k_temas · dt²
 
 _AILE_SAYISI = 14
 BAG_TURU = "burc"     # "burc": 6 eksenli elastik bağ (ölçülü, kararlı). "rsda" denendi: RSDA sertliği örtük değil, patlıyor.
 
 
 # ---------------------------------------------------------------- yardımcılar
+
+
+def _sistem_guncelle(sistem, t: float) -> None:
+    """ChSystem.Update: pychrono yapıları arasında imza değişti.
+
+    Eski yapılar Update(t, bool update_assets); yeniler (Windows'ta kurulan
+    9.0.1 h..._406 gibi) Update(t, UpdateFlags) ve tek argümanlı Update(t).
+    """
+    try:
+        sistem.Update(t, False)
+    except (TypeError, NotImplementedError):
+        sistem.Update(t)
 
 def _vek(a) -> ch.ChVector3d:
     return ch.ChVector3d(float(a[0]), float(a[1]), float(a[2]))
@@ -278,6 +303,14 @@ class _CerrIzleyici:
         self.etkin = False
         try:
             asil = os.dup(2)
+        except OSError:
+            # pythonw.exe (Windows, konsolsuz): fd 2 hiç açık değil. Yine de izle;
+            # yoksa LU hatası görülemez ve her zaman yavaş QR'ye düşülürdü.
+            try:
+                asil = os.open(os.devnull, os.O_WRONLY)
+            except OSError:
+                return
+        try:
             r, w = os.pipe()
             os.dup2(w, 2)
             os.close(w)
@@ -285,7 +318,21 @@ class _CerrIzleyici:
             return
         self._asil, self._r = asil, r
         self.etkin = True
-        threading.Thread(target=self._oku, name="chrono-cerr", daemon=True).start()
+        self._is = threading.Thread(target=self._oku, name="chrono-cerr", daemon=True)
+        self._is.start()
+        atexit.register(self._kapat)
+
+    def _kapat(self):
+        """Çıkışta: fd 2'yi geri ver, borudakileri boşalt (son hata satırları kaybolmasın)."""
+        try:
+            sys.stderr.flush()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            os.dup2(self._asil, 2)
+        except OSError:
+            return
+        self._is.join(1.0)
 
     def _oku(self):
         tampon = b""
@@ -321,6 +368,8 @@ class _Govde:
     kutle: float
     etiket: int
     sabit: bool = False
+    gercek_kutle: float = 0.0
+    denge: list = field(default_factory=list)
 
 
 @dataclass
@@ -411,6 +460,7 @@ class Dunya:
         self.uyarilar: list[str] = []
         self.parca = {p.id: p for p in model.parts}
         self.dt = self.A.dt
+        self._kucultme_t = 0.0
         self.adim_sayisi = 0
         self.suruculer: dict[str, dict] = {}
         self._surucu_sayac = 0
@@ -722,6 +772,13 @@ class Dunya:
         else:
             M, I = 1.0, np.eye(3) * 1e-6
         M = max(M, 1e-9)
+        M_gercek = M
+        if pids and anahtar is not None:
+            m_min = self._govde_min_kutle()
+            if m_min > M:
+                # atalet aynı oranda: dönme yarıçapı (kütle dağılımı) değişmez
+                I = I * (m_min / M)
+                M = m_min
         w = np.linalg.eigvalsh(I)
         if w.min() <= max(w.max(), 1e-18) * 1e-9:
             I = I + np.eye(3) * max(w.max(), 1e-15) * 1e-6
@@ -739,8 +796,28 @@ class Dunya:
         b.SetFixed(anahtar is None)
         self.sys.Add(b)
         g = _Govde(anahtar, b, list(pids), float(M), 0, anahtar is None)
+        g.gercek_kutle = float(M_gercek)
         g.etiket = self._yeni_etiket(b)
+        if M > M_gercek * (1 + 1e-9):
+            # ölçekleme fazlasının ağırlığı dengelenir: parça sarkmaz, yükler doğru kalır
+            g.denge = [(b, b.AddAccumulator(), M - M_gercek)]
+            self._denge_uygula(g)
+            log.info("hafif gövde %s: kütle %.4g -> %.4g kg (açık temas kararlılığı)", anahtar, M_gercek, M)
         return g
+
+    def _govde_min_kutle(self) -> float:
+        """Rijit gövdenin açık (explicit) temasta kararlı kalacağı en küçük kütle.
+
+        Yaydaki kütle ölçeklemenin rijit karşılığı (bkz. _yay_kur): m >= N·k_temas·dt².
+        Ağ-ağ temasında aynı bölge için çok sayıda temas noktası çıkıyor (dişlide
+        60-150); N = GOVDE_TEMAS_SAYISI. Örnekte 1,7-3 g'lık krank/biyel/sürgü elle
+        çekilince patlıyordu; en az ~20 g ile (hassasiyet 0) hiç kurtarma gerekmedi.
+        """
+        nu2 = 1 - 0.3 ** 2
+        E_eff = float(self.A.temas_E) / (2 * nu2)
+        R_ref = 1e-3 * self.olcek
+        k_temas = 2.0 * E_eff * math.sqrt(R_ref * YAY_TEMAS_DERINLIK * self.olcek)
+        return GOVDE_TEMAS_SAYISI * k_temas * self.A.dt ** 2
 
     # ----------------------------------------------------------- yaylar
 
@@ -1312,13 +1389,17 @@ class Dunya:
         self.sys.SetGravitationalAcceleration(_vek(g))
         for y in getattr(self, "yaylar", {}).values():
             self._denge_uygula(y)
+        for gv in getattr(self, "govdeler", {}).values():
+            self._denge_uygula(gv)
 
     def _denge_uygula(self, y):
         g = 9.81 * self.up if self.yercekimi else np.zeros(3)
         for bd, idx, dm in getattr(y, "denge", ()):
             bd.EmptyAccumulator(idx)
             if self.yercekimi:
-                bd.AccumulateForce(idx, _vek(g * dm), bd.GetPos(), False)
+                # kütle merkezinden: ChBodyAuxRef'te GetPos referans çerçevesidir, KM değil
+                km = bd.GetFrameCOMToAbs().GetPos() if hasattr(bd, "GetFrameCOMToAbs") else bd.GetPos()
+                bd.AccumulateForce(idx, _vek(g * dm), km, False)
 
     @property
     def zaman(self) -> float:
@@ -1516,6 +1597,14 @@ class Dunya:
     # ------------------------------------------------------- fare ile çekme
 
     def surukle_basla(self, pid: str, nokta) -> bool:
+        """Parçayı tutulan noktasından bir "el"e (yay + sönümleyici) bağlar.
+
+        El, fareyi sınırlı hızla izler (SURUKLE_HIZ) ve parçaya en çok
+        F_max kadar kuvvet uygular. Eskiden kuvvet sınırı yay sertliğinden
+        türetiliyordu (örnekte 23 g'lık dişliye ~380 N): dişler birbirine
+        geçip model patlıyordu. F_max artık temasın o hassasiyette
+        taşıyabileceği kuvvetle sınırlı (bkz. _surukle_kuvvet_siniri).
+        """
         self.surukle_bitir()
         nokta = np.asarray(nokta, float)
         body, gv, yy = self._govde_bul(pid)
@@ -1526,23 +1615,49 @@ class Dunya:
             m = gv.kutle
         else:
             return False
-        m_top = sum(g.kutle for k, g in self.govdeler.items() if k is not None)
-        k_yay = 0.0
-        for y in self.yaylar.values():
-            if y.k and y.rol == "coil_spring":
-                k_yay = max(k_yay, y.k)
-        f = 6.0
-        k = max(m * (2 * math.pi * f) ** 2, m_top * (2 * math.pi * 2) ** 2, 5.0 * k_yay)
-        c = 2.0 * math.sqrt(k * max(m, m_top * 0.25))
+        F = self._surukle_kuvvet_siniri()
+        if yy is not None:
+            F = min(F, self._tel_kuvvet_siniri(yy))
+        k = max(F / (SURUKLE_GERILME * self.L), m * (2 * math.pi * 8.0) ** 2)
+        c = 2.0 * math.sqrt(k * m)
         self.fare.SetPos(_vek(nokta))
+        self.fare.SetPosDt(ch.ChVector3d(0, 0, 0))
         yuk = ch.ChLoadContainer()
         ld = ch.ChLoadBodyBodyBushingSpherical(body, self.fare, ch.ChFramed(_vek(nokta)),
                                                ch.ChVector3d(k, k, k), ch.ChVector3d(c, c, c))
         yuk.Add(ld)
         self.sys.Add(yuk)
         self.surukle = {"body": body, "yerel": self._yerel_nokta(body, nokta), "hedef": nokta.copy(),
-                        "yuk": yuk, "k": k, "max": 0.15 * self.L}
+                        "capa": nokta.copy(), "yuk": yuk, "k": k, "F": F, "dmax": F / k,
+                        "hiz": SURUKLE_HIZ * self.L}
         return True
+
+    def _surukle_kuvvet_siniri(self) -> float:
+        """Elin en büyük kuvveti (N).
+
+        Hertz temasında belli bir iz derinliğini (model boyuna oranla) aşmadan
+        taşınan kuvvet ~ E·L² ile ölçeklenir: hassasiyet arttıkça temas sertleşir,
+        el de güçlenir. Ayrıca insan elinin makul sınırı (ağır mekanizmada
+        ağırlığın birkaç katı) aşılmaz.
+        """
+        olcek = (self.L / 0.1) ** 2
+        F_temas = SURUKLE_F_TEMAS * (float(self.A.temas_E) / 1e7) * olcek
+        m_top = sum(g.kutle for k, g in self.govdeler.items() if k is not None)
+        F_el = max(SURUKLE_F_EL * olcek, 5.0 * m_top * 9.81)
+        return float(min(F_temas, F_el))
+
+    def _tel_kuvvet_siniri(self, yy) -> float:
+        """Yay teli tutulunca el kuvveti: telin temasının taşıyabileceği kadar.
+
+        İnce tel (ör. 0,8 mm) kaba hassasiyette 30 N ile çekilince karşı parçanın
+        içinden geçip patlıyordu (ölçüldü). Hertz: ~SURUKLE_TEL_KURE küre, her biri
+        tel yarıçapının yarısı kadar ezilince taşıdığı kuvvet.
+        """
+        r = max(0.5 * float(yy.tel_d or 0.0), 1e-6)
+        nu2 = 1 - 0.3 ** 2
+        E_t = float(self.A.temas_E)
+        E_eff = 1.0 / (nu2 / (E_t * YAY_TEMAS_E_ORAN) + nu2 / E_t)
+        return float(SURUKLE_TEL_KURE * (4.0 / 3.0) * E_eff * math.sqrt(r) * (0.5 * r) ** 1.5)
 
     def surukle_tasi(self, hedef):
         if self.surukle is not None:
@@ -1554,16 +1669,40 @@ class Dunya:
                 self.sys.RemoveOtherPhysicsItem(self.surukle["yuk"])
             except Exception:
                 self.sys.Remove(self.surukle["yuk"])
+            self.fare.SetPosDt(ch.ChVector3d(0, 0, 0))
             self.surukle = None
 
-    def _surukle_uygula(self):
+    def _surukle_uygula(self, dt: float):
+        """Eli bir adım ilerlet: hedefe sınırlı hızla yürü, parçadan F_max/k'dan uzaklaşma."""
         s = self.surukle
         p = self._dunya_nokta(s["body"], s["yerel"])
-        fark = s["hedef"] - p
-        n = np.linalg.norm(fark)
-        if n > s["max"]:
-            fark *= s["max"] / n
-        self.fare.SetPos(_vek(p + fark))
+        a0 = s["capa"]
+        d = s["hedef"] - a0
+        n = float(np.linalg.norm(d))
+        adim = s["hiz"] * dt
+        if n > adim:
+            d *= adim / n
+        a = a0 + d
+        e = a - p
+        n = float(np.linalg.norm(e))
+        if n > s["dmax"]:
+            a = p + e * (s["dmax"] / n)
+        s["capa"] = a
+        self.fare.SetPos(_vek(a))
+        # elin hızı: sönüm göreli hıza etki etsin (yoksa parça hareket ederken frenlenir)
+        self.fare.SetPosDt(_vek((a - a0) / max(dt, 1e-12)))
+
+    def _surukle_sifirla(self):
+        """Geri dönüşten sonra: eli parçanın üstüne koy, kuvveti yarıya indir."""
+        s = self.surukle
+        if s is None:
+            return
+        p = self._dunya_nokta(s["body"], s["yerel"])
+        s["capa"] = p.copy()
+        s["F"] *= 0.5
+        s["dmax"] = s["F"] / s["k"]
+        self.fare.SetPos(_vek(p))
+        self.fare.SetPosDt(ch.ChVector3d(0, 0, 0))
 
     # --------------------------------------------------------- adımlama
 
@@ -1581,7 +1720,7 @@ class Dunya:
         while self.zaman < hedef - 1e-12:
             self._suruculeri_uygula()
             if self.surukle is not None:
-                self._surukle_uygula()
+                self._surukle_uygula(self.dt)
             self.sys.DoStepDynamics(self.dt)
             self.adim_sayisi += 1
             sayac += 1
@@ -1601,6 +1740,11 @@ class Dunya:
             self._kurtar()
         elif self.zaman - self._son_anlik_t >= 0.05:
             self._anlik_al()
+            # kararsızlık geçtiyse adımı kademe kademe geri büyüt (yoksa bir kez
+            # sarsılan model sonsuza dek yavaş kalıyordu)
+            if self.dt < self.A.dt and self.zaman - self._kucultme_t >= DT_TOPARLANMA:
+                self.dt = min(self.A.dt, self.dt * 2.0)
+                self._kucultme_t = self.zaman
         return self.zaman - t_basla
 
     def adim(self):
@@ -1684,12 +1828,14 @@ class Dunya:
         # bir sonraki adım bunları kullanır. Güncellenmezse patlamış durumdan kalan
         # bayat değerler geri dönülen sağlam anı da bozar (ölçüldü).
         self.sys.ForceUpdate()
-        self.sys.Update(t, False)
+        _sistem_guncelle(self.sys, t)
         self.adim_sayisi = n
         self._anliklar = [an]
+        self._surukle_sifirla()
         if not yari:
             return
         self.dt *= 0.5
+        self._kucultme_t = self.zaman
         if self.dt < self.A.dt / 64:
             self.durdu = True
             self._olaylar.append(("error", "Model kararlı çözülemiyor; durduruldu. Hassasiyeti artırmayı "

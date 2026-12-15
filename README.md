@@ -71,9 +71,15 @@ Kaldırmak için: `EKLENTI-KALDIR.bat` (yönetici) ve `%LOCALAPPDATA%\SwAnaliz` 
   1/25 (hassasiyet 0) ile 1/40 (hassasiyet 50) arası hızda hesaplanır (bulut sunucusunda ölçüldü;
   güçlü bir masaüstünde daha hızlı olabilir). Çok büyük ağlar çarpışma için otomatik seyreltilir
   (görüntü değişmez).
-* **Yay teli kütlesi:** Chrono'nun bu sürümünde temas kuvveti açık (explicit) çözülüyor; kararlılık
-  için tel parçaları gerçekten ağır hesaplanır, fazla ağırlık dengelenir. Duruş ve kuvvetler doğru,
-  yayın kendi titreşimi gerçekten yavaştır.
+* **Hafif parçalar ağırlaştırılır:** Chrono'nun bu sürümünde temas kuvveti açık (explicit) çözülüyor.
+  Birkaç gramlık parçalar (yay teli, küçük kol, biyel) sert temas arasında savrulup modeli
+  patlatabildiği için en az bir kütleyle hesaplanır (hassasiyete ve model boyuna göre; 10 cm'lik
+  modelde ~18–37 g). Yay teli de ağırlaştırılır (örnekte 0,3–0,9 g'lık yaylar ~30–65 g).
+  Fazla ağırlık yerçekimiyle dengelenir: duruş ve kuvvetler doğru, ama hızlı hareketlerde
+  eylemsizlik gerçektekinden büyüktür (yay geri sıçraması ve titreşimi daha yavaştır).
+* **Elle çekme** bir "el" gibidir: fareyi sınırlı hızla izler, kuvveti temasın taşıyabileceğiyle
+  sınırlıdır (10 cm'lik modelde kabada ~33 N, hassasiyet arttıkça artar, üstü ~66 N). Çok sert bir
+  yaya karşı çekerken parça fareye tam yetişmeyebilir.
 * Helezon yay sertliği teoriye ~%5 yakın (kapalı uçlarda ölü sarımlar plakaya kaynaklı sayılır).
 
 ## Klasörler
@@ -114,6 +120,13 @@ PYTHONPATH=uygulama python -m swanaliz --ornek --sunucu --port 8771
 
 ```bash
 node testler/e2e/gercek_sunucu.test.mjs --port 8771
+```
+
+Elle çekme zorlama testi (her hareketli parçayı sallar, uzağa çeker, titretir; geri dönüş ve
+durmaları sayar). Yeni bir montajın sağlamlığını görmek için:
+
+```bash
+PYTHONPATH=uygulama python -m swanaliz.zorla montaj.swanaliz --hassasiyet 0,44,100
 ```
 
 Günlük dosyası: `%LOCALAPPDATA%\SwAnaliz\swanaliz.log`.

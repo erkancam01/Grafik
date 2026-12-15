@@ -8,6 +8,8 @@ import math
 import numpy as np
 import pytest
 
+import swanaliz  # noqa: F401  (önce: kullanılmayan pychrono modüllerini kapatır, uygulamadaki gibi)
+
 ch = pytest.importorskip("pychrono")
 
 from swanaliz import fizik, ornek, paket, yay  # noqa: E402
@@ -131,3 +133,48 @@ def test_ornek_motor_disli_orani(demo):
     wk = w.govdeler[w.body_of[kucuk]].body.GetAngVelParent().y
     assert wb == pytest.approx(math.pi, rel=0.02)
     assert wk / wb == pytest.approx(-1.5, rel=0.08)
+
+
+def test_hafif_govde_kutle_tabani(demo):
+    """Birkaç gramlık parçalar en küçük kütleye çekilir; gerçek kütle saklanır."""
+    m, roller, prm = demo
+    w = fizik.Dunya(m, roller, prm, hassasiyet=0)
+    m_min = w._govde_min_kutle()
+    hafif = [g for k, g in w.govdeler.items() if k is not None and g.gercek_kutle < m_min]
+    assert hafif, "örnekte hafif parça yok mu?"
+    for g in hafif:
+        assert g.kutle == pytest.approx(m_min)
+        assert g.denge and g.denge[0][2] == pytest.approx(m_min - g.gercek_kutle)
+
+
+@pytest.mark.parametrize("ad, yon", [("Küçük dişli", (1, 0, 0)), ("Mandal yayı", (0, 0, 1))])
+def test_elle_cekme_kaba_hassasiyette_patlamaz(demo, ad, yon):
+    """Kullanıcı hatası: motor kapalıyken parçayı kaba ayarda sağa sola çekmek modeli patlatıyordu.
+
+    Küçük dişli: eski el ~380 N uyguluyordu. Mandal yayı (ince serbest tel): tel
+    kütle katsayısı 4 iken bu çekişte geri dönüş oluyordu (bkz. YAY_KUTLE_KATSAYI).
+    """
+    m, roller, prm = demo
+    w = fizik.Dunya(m, roller, prm, hassasiyet=0)
+    buyuk, pid = _pid(m, "Büyük dişli"), _pid(m, ad)
+    d = w.surucu_ekle({"kind": "motor", "part": buyuk, "mode": "speed", "value": 30.0})
+    w.ilerle(0.02, 60)
+    w.surucu_guncelle(d["id"], enabled=False)
+    kurtarma = []
+    asil = w._kurtar
+    w._kurtar = lambda: (kurtarma.append(w.zaman), asil())[1]
+    V, _ = paket.part_mesh_world(m, next(p for p in m.parts if p.id == pid))
+    nokta = V[np.argmax(np.linalg.norm(V - V.mean(0), axis=1))]
+    assert w.surukle_basla(pid, nokta.tolist())
+    assert w.surukle["F"] < 100.0                 # eskiden ~380 N
+    u = np.asarray(yon, float)
+    t0 = w.zaman
+    while w.zaman - t0 < 0.15:
+        t = w.zaman - t0
+        w.surukle_tasi((nokta + 0.4 * w.L * math.sin(2 * math.pi * 15 * t) * u).tolist())
+        w.ilerle(0.0005, 5.0)
+    w.surukle_bitir()
+    w.ilerle(0.02, 60)
+    assert not w.durdu
+    assert kurtarma == [], kurtarma
+    assert w.cozucu == "lu"
