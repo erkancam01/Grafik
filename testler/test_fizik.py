@@ -218,3 +218,40 @@ def test_mafsalli_parca_diger_sabit_parcalara_carpar(demo):
             en = max(en, float(np.minimum(V[ic] - lo, hi - V[ic]).min(1).max()))
     assert not w.durdu
     assert en < 0.3e-3, f"Kol Dayama'ya {en * 1000:.2f} mm girdi"
+
+
+def test_dayamaya_bastirip_birakinca_kol_firlamaz(demo):
+    """Kullanıcı hatası: Kol Dayama'ya bastırılıp bırakılınca çok sekiyor, yay tırnaktan çıkıyordu.
+
+    El kuvveti bir anda kalkınca temas ezilmesi boşalıp Kol'u fırlatıyordu
+    (ölçüldü: 145°). Artık el yavaşça bırakır (SURUKLE_BIRAKMA).
+    """
+    m, roller, prm = demo
+    w = fizik.Dunya(m, roller, prm, hassasiyet=0)
+    kol = _pid(m, "Kol")
+    kb = w.govdeler[w.body_of[kol]].body
+    # ornek.py: kol pimi (28, 14) mm, uç (5,5, 14) mm; Dayama ucun altında (-z)
+    pim = np.array([28.0, 0.0, 14.0]) * 1e-3
+    uc0 = np.array([5.5, 2.0, 14.0]) * 1e-3
+    uc_yerel = w._yerel_nokta(kb, uc0)
+
+    def aci():
+        p = w._dunya_nokta(kb, uc_yerel)
+        return math.degrees(math.atan2(-(p[2] - pim[2]), -(p[0] - pim[0])))
+
+    w.ilerle(0.05, 60)
+    a0 = aci()
+    assert w.surukle_basla(kol, uc0.tolist())
+    t0 = w.zaman
+    while w.zaman - t0 < 0.15:
+        w.surukle_tasi((uc0 + [0, 0, -6e-3]).tolist())
+        w.ilerle(0.005, 5.0)
+    w.surukle_bitir()
+    en = 0.0
+    t1 = w.zaman
+    while w.zaman - t1 < 0.3:
+        w.ilerle(0.005, 5.0)
+        en = max(en, abs(aci() - a0))
+    assert w.surukle is None                      # el kalktı
+    assert not w.durdu
+    assert en < 10.0, f"Kol {en:.1f}° savruldu"

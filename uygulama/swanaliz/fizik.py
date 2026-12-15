@@ -69,6 +69,10 @@ SURUKLE_F_TEMAS = 30.0   # N; temas_E = 1e7 Pa, model boyu 0,1 m iken (ölçüld
 SURUKLE_F_EL = 60.0      # N; model boyu 0,1 m iken insan elinin üst sınırı
 SURUKLE_TEL_KURE = 10     # yay teli tutulunca kuvveti taşıdığı varsayılan küre (temas) sayısı
 DT_TOPARLANMA = 0.25       # s; adım küçültüldükten sonra bu kadar sağlıklı gidince iki katına döner
+# Fare bırakılınca el kuvveti bu sürede (benzetim zamanı) sıfıra iner. Birden
+# kalkınca, Dayama'ya bastırılmış Kol'daki temas ezilmesi bir anda boşalıp Kol'u
+# fırlatıyordu (ölçüldü: 145° savrulma, yay bacağı tırnaktan çıktı).
+SURUKLE_BIRAKMA = 0.05
 _KAYNAK_MATE = {"coincident", "lock", "distance", "concentric", "parallel", "hinge",
                 "profile_center", "symmetric", "width"}
 
@@ -561,7 +565,9 @@ class Dunya:
         cm.SetYoungModulus(float(A.temas_E))
         cm.SetPoissonRatio(0.3)
         cm.SetFriction(0.2)
-        cm.SetRestitution(0.1)
+        # 0,1 iken düz yüz-yüz temasında (çok temas noktası) açık sönüm aşırı geliyor ve
+        # Kol Dayama'dan neredeyse çarptığı hızla geri sekiyordu; 0,5 ile sekme kayboldu.
+        cm.SetRestitution(0.5)
         self.cmat = cm
         cy = ch.ChContactMaterialSMC()
         cy.SetYoungModulus(float(A.temas_E) * YAY_TEMAS_E_ORAN)
@@ -1645,7 +1651,7 @@ class Dunya:
         geçip model patlıyordu. F_max artık temasın o hassasiyette
         taşıyabileceği kuvvetle sınırlı (bkz. _surukle_kuvvet_siniri).
         """
-        self.surukle_bitir()
+        self._surukle_kaldir()
         nokta = np.asarray(nokta, float)
         body, gv, yy = self._govde_bul(pid)
         if yy is not None:
@@ -1700,10 +1706,21 @@ class Dunya:
         return float(SURUKLE_TEL_KURE * (4.0 / 3.0) * E_eff * math.sqrt(r) * (0.5 * r) ** 1.5)
 
     def surukle_tasi(self, hedef):
-        if self.surukle is not None:
+        if self.surukle is not None and "birak_t" not in self.surukle:
             self.surukle["hedef"] = np.asarray(hedef, float)
 
-    def surukle_bitir(self):
+    def surukle_bitir(self, yumusak: bool = True):
+        """Fare bırakıldı: el kuvveti SURUKLE_BIRAKMA içinde sıfıra iner, sonra kalkar."""
+        s = self.surukle
+        if s is None:
+            return
+        if yumusak and SURUKLE_BIRAKMA > 0:
+            if "birak_t" not in s:
+                s["birak_t"], s["birak_F"] = self.zaman, s["F"]
+            return
+        self._surukle_kaldir()
+
+    def _surukle_kaldir(self):
         if self.surukle is not None:
             try:
                 self.sys.RemoveOtherPhysicsItem(self.surukle["yuk"])
@@ -1716,6 +1733,14 @@ class Dunya:
         """Eli bir adım ilerlet: hedefe sınırlı hızla yürü, parçadan F_max/k'dan uzaklaşma."""
         s = self.surukle
         p = self._dunya_nokta(s["body"], s["yerel"])
+        if "birak_t" in s:
+            oran = 1.0 - (self.zaman - s["birak_t"]) / SURUKLE_BIRAKMA
+            if oran <= 0.0:
+                self._surukle_kaldir()
+                return
+            s["F"] = s["birak_F"] * oran
+            s["dmax"] = s["F"] / s["k"]
+            s["hedef"] = p
         a0 = s["capa"]
         d = s["hedef"] - a0
         n = float(np.linalg.norm(d))
@@ -1736,6 +1761,9 @@ class Dunya:
         """Geri dönüşten sonra: eli parçanın üstüne koy, kuvveti yarıya indir."""
         s = self.surukle
         if s is None:
+            return
+        if "birak_t" in s:
+            self._surukle_kaldir()
             return
         p = self._dunya_nokta(s["body"], s["yerel"])
         s["capa"] = p.copy()
