@@ -1,0 +1,125 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    SW ANALIZ - SOLIDWORKS EKLENTISI. net48, CALISMA ZAMANINDA SIFIR NuGet paketi.
+
+    NEDEN net48: SOLIDWORKS eklentileri TEK bir AppDomain'i paylasir ve
+    .NET Core eklenti destegi olgun degil. Baska bir eklentiyle derleme
+    catismasi SOLIDWORKS'u dusurebilir; bu yuzden hicbir paket TASINMAZ.
+    Zip icin System.IO.Compression kullaniliyor: bu bir CERCEVE derlemesi,
+    paket degil.
+
+    SOLIDWORKS ARAYUZLERI GOMULUYOR (EmbedInteropTypes): eklentinin yaninda
+    interop dosyasi tasinmaz. Bedeli: "object" donen her uye derleyiciye
+    "dynamic" gorunur; Microsoft.CSharp REFERANS EDILMEZ, kodda yalniz
+    "as" / "is" ile donusturulur (dogrudan (T)x donusumu CS0656 verir).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>SwAnaliz.Eklenti</AssemblyName>
+    <RootNamespace>SwAnaliz.Eklenti</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Version>1.0.0</Version>
+    <Product>SW Analiz</Product>
+    <Description>SOLIDWORKS montajini SW Analiz fizik uygulamasina aktarir.</Description>
+
+    <!-- COM'a acilan tek tip Eklenti; derleme geneli kapali. -->
+    <ComVisible>false</ComVisible>
+
+    <!-- SOLIDWORKS 64 bit: AnyCPU bir COM sunucusu yanlis hosta yuklenmeye calisabilirdi. -->
+    <PlatformTarget>x64</PlatformTarget>
+
+    <!--
+      Uyarilar hata SAYILMAZ: kullanicinin makinesindeki SDK surumu yeni bir
+      cozumleyici uyarisi getirirse kurulum durmasin. Depodaki dogrulama
+      (eklenti/dogrulama/dogrula.sh) zaten -warnaserror ile derliyor.
+    -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.IO.Compression" />
+  </ItemGroup>
+
+  <!--
+    net48 REFERANS DERLEMELERI - YALNIZCA GEREKIRSE.
+    Makinede ".NET Framework 4.8 hedef paketi" kuruluysa hicbir sey cekilmez.
+    Kurulu degilse NuGet'ten yalniz DERLEME icin alinir (PrivateAssets=all):
+    ciktiya hicbir dosya girmez, eklenti yine sifir paket tasir.
+  -->
+  <ItemGroup Condition="!Exists('$(ProgramFiles(x86))\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8\mscorlib.dll')">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!--
+    SOLIDWORKS NEREDE - SORULMAZ, BULUNUR.
+    Sirayla denenir, ilk BULUNAN kazanir:
+      1. Disaridan verilen  -p:SwAnalizSolidWorksYolu=...  (EKLENTI-KUR.bat bunu
+         eklenti\araclar\SolidWorksBul.ps1 ile bulup veriyor)
+      2. HKLM\SOFTWARE\SolidWorks\Setup ve surume gore "SOLIDWORKS 20xx\Setup"
+         altindaki "SolidWorks Folder"
+      3. Bilinen klasorler
+    Her adayda klasor degil ARAYUZ DOSYASININ varligina bakilir.
+  -->
+  <PropertyGroup>
+    <SwAnalizSwKayit0>$([MSBuild]::GetRegistryValueFromView('HKEY_LOCAL_MACHINE\SOFTWARE\SolidWorks\Setup', 'SolidWorks Folder', null, RegistryView.Registry64, RegistryView.Registry32))</SwAnalizSwKayit0>
+    <SwAnalizSwKayit1>$([MSBuild]::GetRegistryValueFromView('HKEY_LOCAL_MACHINE\SOFTWARE\SolidWorks\SOLIDWORKS 2022\Setup', 'SolidWorks Folder', null, RegistryView.Registry64, RegistryView.Registry32))</SwAnalizSwKayit1>
+    <SwAnalizSwKayit2>$([MSBuild]::GetRegistryValueFromView('HKEY_LOCAL_MACHINE\SOFTWARE\SolidWorks\SOLIDWORKS 2023\Setup', 'SolidWorks Folder', null, RegistryView.Registry64, RegistryView.Registry32))</SwAnalizSwKayit2>
+    <SwAnalizSwKayit3>$([MSBuild]::GetRegistryValueFromView('HKEY_LOCAL_MACHINE\SOFTWARE\SolidWorks\SOLIDWORKS 2024\Setup', 'SolidWorks Folder', null, RegistryView.Registry64, RegistryView.Registry32))</SwAnalizSwKayit3>
+    <SwAnalizSwKayit4>$([MSBuild]::GetRegistryValueFromView('HKEY_LOCAL_MACHINE\SOFTWARE\SolidWorks\SOLIDWORKS 2025\Setup', 'SolidWorks Folder', null, RegistryView.Registry64, RegistryView.Registry32))</SwAnalizSwKayit4>
+    <SwAnalizSwKayit5>$([MSBuild]::GetRegistryValueFromView('HKEY_LOCAL_MACHINE\SOFTWARE\SolidWorks\SOLIDWORKS 2026\Setup', 'SolidWorks Folder', null, RegistryView.Registry64, RegistryView.Registry32))</SwAnalizSwKayit5>
+    <SwAnalizSwKayit6>$([MSBuild]::GetRegistryValueFromView('HKEY_LOCAL_MACHINE\SOFTWARE\SolidWorks\SOLIDWORKS 2021\Setup', 'SolidWorks Folder', null, RegistryView.Registry64, RegistryView.Registry32))</SwAnalizSwKayit6>
+    <SwAnalizSwKayit7>$([MSBuild]::GetRegistryValueFromView('HKEY_LOCAL_MACHINE\SOFTWARE\SolidWorks\SOLIDWORKS 2020\Setup', 'SolidWorks Folder', null, RegistryView.Registry64, RegistryView.Registry32))</SwAnalizSwKayit7>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <SwAnalizSolidWorksYolu Condition="'$(SwAnalizSolidWorksYolu)' == '' And '$(SwAnalizSwKayit0)' != '' And Exists('$(SwAnalizSwKayit0)\SolidWorks.Interop.sldworks.dll')">$(SwAnalizSwKayit0)</SwAnalizSolidWorksYolu>
+    <SwAnalizSolidWorksYolu Condition="'$(SwAnalizSolidWorksYolu)' == '' And '$(SwAnalizSwKayit1)' != '' And Exists('$(SwAnalizSwKayit1)\SolidWorks.Interop.sldworks.dll')">$(SwAnalizSwKayit1)</SwAnalizSolidWorksYolu>
+    <SwAnalizSolidWorksYolu Condition="'$(SwAnalizSolidWorksYolu)' == '' And '$(SwAnalizSwKayit2)' != '' And Exists('$(SwAnalizSwKayit2)\SolidWorks.Interop.sldworks.dll')">$(SwAnalizSwKayit2)</SwAnalizSolidWorksYolu>
+    <SwAnalizSolidWorksYolu Condition="'$(SwAnalizSolidWorksYolu)' == '' And '$(SwAnalizSwKayit3)' != '' And Exists('$(SwAnalizSwKayit3)\SolidWorks.Interop.sldworks.dll')">$(SwAnalizSwKayit3)</SwAnalizSolidWorksYolu>
+    <SwAnalizSolidWorksYolu Condition="'$(SwAnalizSolidWorksYolu)' == '' And '$(SwAnalizSwKayit4)' != '' And Exists('$(SwAnalizSwKayit4)\SolidWorks.Interop.sldworks.dll')">$(SwAnalizSwKayit4)</SwAnalizSolidWorksYolu>
+    <SwAnalizSolidWorksYolu Condition="'$(SwAnalizSolidWorksYolu)' == '' And '$(SwAnalizSwKayit5)' != '' And Exists('$(SwAnalizSwKayit5)\SolidWorks.Interop.sldworks.dll')">$(SwAnalizSwKayit5)</SwAnalizSolidWorksYolu>
+    <SwAnalizSolidWorksYolu Condition="'$(SwAnalizSolidWorksYolu)' == '' And '$(SwAnalizSwKayit6)' != '' And Exists('$(SwAnalizSwKayit6)\SolidWorks.Interop.sldworks.dll')">$(SwAnalizSwKayit6)</SwAnalizSolidWorksYolu>
+    <SwAnalizSolidWorksYolu Condition="'$(SwAnalizSolidWorksYolu)' == '' And '$(SwAnalizSwKayit7)' != '' And Exists('$(SwAnalizSwKayit7)\SolidWorks.Interop.sldworks.dll')">$(SwAnalizSwKayit7)</SwAnalizSolidWorksYolu>
+    <SwAnalizSolidWorksYolu Condition="'$(SwAnalizSolidWorksYolu)' == '' And Exists('$(ProgramW6432)\SOLIDWORKS Corp\SOLIDWORKS\SolidWorks.Interop.sldworks.dll')">$(ProgramW6432)\SOLIDWORKS Corp\SOLIDWORKS</SwAnalizSolidWorksYolu>
+    <SwAnalizSolidWorksYolu Condition="'$(SwAnalizSolidWorksYolu)' == '' And Exists('C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SolidWorks.Interop.sldworks.dll')">C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS</SwAnalizSolidWorksYolu>
+    <SwAnalizSolidWorksYolu Condition="'$(SwAnalizSolidWorksYolu)' == '' And Exists('D:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SolidWorks.Interop.sldworks.dll')">D:\Program Files\SOLIDWORKS Corp\SOLIDWORKS</SwAnalizSolidWorksYolu>
+    <SwAnalizSolidWorksYolu Condition="'$(SwAnalizSolidWorksYolu)' == '' And Exists('E:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SolidWorks.Interop.sldworks.dll')">E:\Program Files\SOLIDWORKS Corp\SOLIDWORKS</SwAnalizSolidWorksYolu>
+
+    <!-- Hicbiri tutmadiysa: hata iletisinde gorunsun diye ilk aday. -->
+    <SwAnalizSolidWorksYolu Condition="'$(SwAnalizSolidWorksYolu)' == ''">$(ProgramW6432)\SOLIDWORKS Corp\SOLIDWORKS</SwAnalizSolidWorksYolu>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="SolidWorks.Interop.sldworks">
+      <HintPath>$(SwAnalizSolidWorksYolu)\SolidWorks.Interop.sldworks.dll</HintPath>
+      <EmbedInteropTypes>true</EmbedInteropTypes>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SolidWorks.Interop.swpublished">
+      <HintPath>$(SwAnalizSolidWorksYolu)\SolidWorks.Interop.swpublished.dll</HintPath>
+      <EmbedInteropTypes>true</EmbedInteropTypes>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SolidWorks.Interop.swconst">
+      <HintPath>$(SwAnalizSolidWorksYolu)\SolidWorks.Interop.swconst.dll</HintPath>
+      <EmbedInteropTypes>true</EmbedInteropTypes>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- SOLIDWORKS YOKSA ANLASILIR BIR SEY SOYLE. -->
+  <Target Name="SolidWorksYoluDenetimi" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(SwAnalizSolidWorksYolu)\SolidWorks.Interop.sldworks.dll')"
+           Text="Bu makinede SOLIDWORKS bulunamadi (son bakilan: $(SwAnalizSolidWorksYolu)). Nereye bakildigini gormek icin: powershell -File eklenti\araclar\SolidWorksBul.ps1 -Rapor. Kurulum baska bir klasordeyse: dotnet build -p:SwAnalizSolidWorksYolu=&quot;D:\SOLIDWORKS Corp\SOLIDWORKS&quot;" />
+  </Target>
+
+</Project>

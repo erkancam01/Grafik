@@ -1,0 +1,6 @@
+# .bat dosyalari CRLF kalmali: LF olursa cmd.exe sessizce yarida keser.
+*.bat -text
+*.cmd -text
+*.ps1 -text
+*.stl binary
+*.swanaliz binary

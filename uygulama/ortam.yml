@@ -1,0 +1,19 @@
+# SW Analiz calisma ortami (KUR.bat bunu kullanir).
+# pychrono 9.0.1 Windows paketi CUDA kutuphanelerini de ceker (ilk kurulum ~2 GB).
+name: swanaliz
+channels:
+  - projectchrono
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pychrono=9.0.1
+  - numpy
+  - trimesh
+  - shapely
+  - mapbox_earcut
+  - aiohttp
+  - pip
+  - pip:
+      - pywebview
+      - manifold3d
+      - fast-simplification

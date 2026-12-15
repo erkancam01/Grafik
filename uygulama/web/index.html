@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SW Analiz</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='1' y='1' width='22' height='22' rx='6' fill='%232563eb'/%3E%3Cpath d='M6 8.5c2-2.2 4 2.2 6 0s4 2.2 6 0M6 12c2-2.2 4 2.2 6 0s4 2.2 6 0M6 15.5c2-2.2 4 2.2 6 0s4 2.2 6 0' stroke='%23fff' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body data-model="yok" data-durum="idle">
+  <div id="uygulama">
+    <header id="ust">
+      <div class="marka" title="SW Analiz — SOLIDWORKS montajları için mekanizma benzetimi">
+        <span class="marka-logo" id="logo"></span>
+        <span class="marka-ad">SW Analiz</span>
+      </div>
+      <div class="ust-ayrac"></div>
+      <div class="dosya-bilgi" id="dosya-bilgi">
+        <span class="dosya-ad" id="dosya-ad">Model açık değil</span>
+        <span class="dosya-yol" id="dosya-yol"></span>
+      </div>
+      <span class="durum-hap" id="durum-hap" data-durum="idle"><span class="durum-nokta"></span><span class="durum-yazi">Model yok</span></span>
+      <div class="ust-bosluk"></div>
+      <div class="ust-dugmeler">
+        <button class="dugme ikincil" id="btn-ac" title="Bir .swanaliz dosyası açın (dosyayı pencereye sürükleyip bırakabilirsiniz de)"></button>
+        <button class="dugme ikincil" id="btn-ornek" title="Örnek mekanizmayı açın: krank-biyel, dişliler ve iki yay"></button>
+        <button class="ikon-dugme" id="btn-kisayol" title="Klavye kısayolları"></button>
+      </div>
+    </header>
+
+    <aside id="sol" class="panel" aria-label="Parçalar"></aside>
+
+    <main id="gorunum" aria-label="3B görünüm">
+      <div id="etiket-katmani" class="etiket-katmani"></div>
+      <div id="toastlar" class="toastlar" aria-live="polite"></div>
+
+      <div id="bos-durum" class="bos-durum">
+        <div class="bos-kart">
+          <div class="bos-cizim" aria-hidden="true">
+            <svg viewBox="0 0 160 96" width="160" height="96">
+              <defs>
+                <linearGradient id="bg1" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e8f0fe"/><stop offset="1" stop-color="#d6e4fd"/></linearGradient>
+              </defs>
+              <rect x="8" y="70" width="144" height="10" rx="3" fill="#dfe4ea"/>
+              <circle cx="46" cy="48" r="20" fill="url(#bg1)" stroke="#2563eb" stroke-width="2"/>
+              <circle cx="46" cy="48" r="4" fill="#2563eb"/>
+              <path d="M46 48 L92 56" stroke="#334155" stroke-width="5" stroke-linecap="round"/>
+              <rect x="88" y="46" width="22" height="24" rx="3" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+              <path d="M112 58 c3-8 5 8 8 0 s5 8 8 0 s5 8 8 0 s5 8 8 0" fill="none" stroke="#ea7a1a" stroke-width="2.4" stroke-linecap="round"/>
+              <rect x="146" y="44" width="6" height="26" rx="1.5" fill="#64748b"/>
+            </svg>
+          </div>
+          <h1>Bir montaj açın</h1>
+          <p>SOLIDWORKS'ten <b>“SW Analiz'e Gönder”</b> ile bir montaj gönderin ya da bir <b>.swanaliz</b> dosyasını buraya sürükleyin.</p>
+          <div class="bos-dugmeler">
+            <button class="dugme birincil" id="bos-ac" title="Bir .swanaliz dosyası seçin"></button>
+            <button class="dugme ikincil" id="bos-ornek" title="Hazır örnek mekanizmayı açın"></button>
+          </div>
+          <button class="bag-dugme" id="bos-tarayici" title="Dosyayı bu pencereden seçip yükleyin">ya da bilgisayardan bir dosya seçin…</button>
+          <input type="file" id="dosya-secici" accept=".swanaliz,.zip" hidden>
+        </div>
+      </div>
+
+      <div id="kurulum" class="kurulum" hidden>
+        <div class="kurulum-kart" role="status">
+          <div class="kurulum-ust"><span class="donen"></span><span id="kurulum-mesaj">Model kuruluyor…</span><span id="kurulum-yuzde" class="kurulum-yuzde"></span></div>
+          <div class="ilerleme"><div class="ilerleme-dolu" id="kurulum-dolu"></div></div>
+        </div>
+      </div>
+
+      <div id="baglanti-bandi" class="baglanti-bandi" hidden role="alert">
+        <span class="donen kucuk"></span><span id="baglanti-yazi">Bağlantı koptu, yeniden bağlanılıyor…</span>
+      </div>
+
+      <section id="grafik-cekmece" class="grafik-cekmece" hidden aria-label="Grafik"></section>
+    </main>
+
+    <aside id="sag" class="panel" aria-label="Özellikler"></aside>
+
+    <footer id="dok" class="dok" aria-label="Benzetim denetimleri"></footer>
+  </div>
+
+  <div id="birak-katmani" class="birak-katmani" hidden>
+    <div class="birak-kart"><span id="birak-ikon"></span><div><b>Bırakın</b><br>.swanaliz dosyası açılacak</div></div>
+  </div>
+
+  <div id="kisayol-kutu" class="kisayol-kutu" hidden role="dialog" aria-label="Klavye kısayolları">
+    <h3>Klavye ve fare</h3>
+    <dl>
+      <dt><kbd>Boşluk</kbd></dt><dd>Oynat / duraklat</dd>
+      <dt><kbd>F</kbd></dt><dd>Modeli görünüme sığdır</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Aracı kapat / seçimi bırak</dd>
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Duraklatılmışken kayıtta bir kare geri / ileri (Shift: 10 kare)</dd>
+      <dt>Sol ya da orta tuş sürükle</dt><dd>Döndür</dd>
+      <dt>Sağ tuş sürükle</dt><dd>Kaydır</dd>
+      <dt>Tekerlek</dt><dd>Yakınlaştır / uzaklaştır (imlecin olduğu yere)</dd>
+    </dl>
+  </div>
+</body>
+</html>
