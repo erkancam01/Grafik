@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    SOLIDWORKS'SUZ SINAMA. Eklentinin SOLIDWORKS bilmeyen dosyalari (bicim,
+    matematik, paket yazimi) burada .NET 8 ile derlenip calistirilir; ornek
+    bir .swanaliz yazilir. dogrula.sh sonra onu Python tarafinin okuyucusuyla
+    (uygulama/swanaliz/paket.py) acar. Yani dosya bicimi sozlesmesi iki
+    taraftan birden sinanir.
+
+    Eklentinin kendisi net48; bu dosyalar her iki hedefte de ayni derlenir
+    (yalniz BCL kullanirlar).
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>SwAnaliz.Eklenti</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="..\..\SwAnaliz.Eklenti\Model.cs" Link="Eklenti\Model.cs" />
+    <Compile Include="..\..\SwAnaliz.Eklenti\Donusum.cs" Link="Eklenti\Donusum.cs" />
+    <Compile Include="..\..\SwAnaliz.Eklenti\AgKutle.cs" Link="Eklenti\AgKutle.cs" />
+    <Compile Include="..\..\SwAnaliz.Eklenti\Metin.cs" Link="Eklenti\Metin.cs" />
+    <Compile Include="..\..\SwAnaliz.Eklenti\JsonYazici.cs" Link="Eklenti\JsonYazici.cs" />
+    <Compile Include="..\..\SwAnaliz.Eklenti\PaketYazici.cs" Link="Eklenti\PaketYazici.cs" />
+  </ItemGroup>
+
+</Project>
